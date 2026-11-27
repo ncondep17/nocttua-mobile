@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, Share, Alert, TextInput } from 'react-native';
+import { View, Text, Pressable, Share, Alert } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '@nocttua/theme/native';
-import { ScreenTitle, NightCard, Eyebrow, PrimaryButton, DangerButton } from '../../components/v2/primitives';
+import { ScreenTitle, Eyebrow, PrimaryButton, DangerButton } from '../../components/v2/primitives';
 import { SheetV2, ScreenBody } from '../../components/v2/MobileChrome';
 import { MedsPrescriptionCard } from '../../components/v2/MedsPrescriptionCard';
-import { getMyFamilyId, getBabies, getTeamMembers, getLatestPlan, createInvite, updateMemberPermission, removeMember, redeemAdvisorInvite, setNightShiftToday } from '../../data/family';
+import { getMyFamilyId, getBabies, getTeamMembers, createInvite, updateMemberPermission, removeMember, setNightShiftToday } from '../../data/family';
 import { getPrescriptions, setPrescriptionInUse, getDosesSince } from '../../data/meds';
 import { getDayRecords, buildDayRecords } from '../../data/dayRecords';
 import { correlations } from '../../lib/derive';
@@ -23,11 +23,11 @@ const ACCESS_LEVELS = [
 ];
 
 /**
- * Equipo — miembros, permisos, plan vigente y lo que está "fuera del sueño".
+ * Equipo — miembros, permisos y lo que está "fuera del sueño".
  *
- * La pantalla reúne temas distintos: debajo del plan y de los factores a
- * vigilar hay un separador FUERA DEL SUEÑO y ahí vive el botiquín. Todo lo
- * de sueño arriba, todo lo demás abajo.
+ * La pantalla reúne temas distintos: debajo de los factores a vigilar hay
+ * un separador FUERA DEL SUEÑO y ahí vive el botiquín. Todo lo de sueño
+ * arriba, todo lo demás abajo.
  */
 export function CareScreen({ onOpenSettings, onEditMeds, onMedsChanged, onOpenTreatment, refreshKey }) {
   useNowTick();
@@ -35,7 +35,6 @@ export function CareScreen({ onOpenSettings, onEditMeds, onMedsChanged, onOpenTr
   const [myId, setMyId] = useState(null);
   const [babies, setBabies] = useState([]);
   const [members, setMembers] = useState([]);
-  const [plan, setPlan] = useState(null);
   const [watchlist, setWatchlist] = useState([]);
   const [prescriptions, setPrescriptions] = useState([]);
   const [doses, setDoses] = useState([]);
@@ -46,21 +45,17 @@ export function CareScreen({ onOpenSettings, onEditMeds, onMedsChanged, onOpenTr
   const [inviteLevel, setInviteLevel] = useState('full');
   const [managing, setManaging] = useState(null); // { userId, name, level }
   const [saving, setSaving] = useState(false);
-  const [joiningAdvisor, setJoiningAdvisor] = useState(false);
-  const [advisorCodeInput, setAdvisorCodeInput] = useState('');
-  const [redeemingAdvisor, setRedeemingAdvisor] = useState(false);
 
   const load = useCallback(async () => {
     const [fid, { data: session }] = await Promise.all([getMyFamilyId(), supabase.auth.getSession()]);
     setMyId(session.session?.user?.id ?? null);
-    const [babiesData, team, latestPlan, { sleepEvents, feedEvents }, meds, dosesData] = await Promise.all([
-      getBabies(fid), getTeamMembers(fid), getLatestPlan(fid), getDayRecords(fid, 7), getPrescriptions(fid),
+    const [babiesData, team, { sleepEvents, feedEvents }, meds, dosesData] = await Promise.all([
+      getBabies(fid), getTeamMembers(fid), getDayRecords(fid, 7), getPrescriptions(fid),
       getDosesSince(fid, new Date(Date.now() - 5 * 86400000)),
     ]);
     setBabies(babiesData);
     setBabyLabel(babiesData.map((b) => b.name).join(' & '));
     setMembers(team);
-    setPlan(latestPlan);
     setPrescriptions(meds);
     setDoses(dosesData);
     const profile = profileForBirthDate(babiesData[0]?.birth_date);
@@ -106,20 +101,6 @@ export function CareScreen({ onOpenSettings, onEditMeds, onMedsChanged, onOpenTr
       Alert.alert('No se pudo generar el código', err.message ?? String(err));
     } finally {
       setInviting(false);
-    }
-  };
-
-  const handleRedeemAdvisorCode = async () => {
-    try {
-      setRedeemingAdvisor(true);
-      await redeemAdvisorInvite(advisorCodeInput.trim());
-      setJoiningAdvisor(false);
-      setAdvisorCodeInput('');
-      await load();
-    } catch (err) {
-      Alert.alert('No se pudo vincular', err.message ?? String(err));
-    } finally {
-      setRedeemingAdvisor(false);
     }
   };
 
@@ -216,38 +197,11 @@ export function CareScreen({ onOpenSettings, onEditMeds, onMedsChanged, onOpenTr
       </View>
 
       <View style={{ borderRadius: 16, borderWidth: 1, borderColor: '#E4DCD0', backgroundColor: 'white', overflow: 'hidden' }}>
-        <Pressable onPress={() => { setInviteLevel('full'); setChoosingLevel(true); }} disabled={inviting} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 15, paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: '#F0EAE0' }}>
-          <Text style={{ fontSize: 15, color: '#6B5DD3' }}>＋ Invitar cuidador o asesora</Text>
-          <Text style={{ fontSize: 15, color: '#C9C1D8' }}>›</Text>
-        </Pressable>
-        <Pressable onPress={() => { setAdvisorCodeInput(''); setJoiningAdvisor(true); }} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 15, paddingVertical: 13 }}>
-          <Text style={{ fontSize: 15, color: '#6B5DD3' }}>Tengo un código de mi asesora</Text>
+        <Pressable onPress={() => { setInviteLevel('full'); setChoosingLevel(true); }} disabled={inviting} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 15, paddingVertical: 13 }}>
+          <Text style={{ fontSize: 15, color: '#6B5DD3' }}>＋ Invitar cuidador</Text>
           <Text style={{ fontSize: 15, color: '#C9C1D8' }}>›</Text>
         </Pressable>
       </View>
-
-      {plan ? (
-        <NightCard style={{ gap: 12 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Eyebrow tone="amber">Plan vigente · {plan.version_label}</Eyebrow>
-            <Text style={{ fontSize: 13, color: '#8E87B5' }}>{plan.profiles?.display_name}</Text>
-          </View>
-          {plan.fields.map((f) => (
-            <View key={f.key} style={{ gap: 2 }}>
-              <Text style={{ fontSize: 13, color: '#B9B2C9' }}>{f.label}</Text>
-              <Text style={{ fontSize: 14.5, lineHeight: 14.5 * 1.4, color: '#FBF7F0' }}>{f.value}</Text>
-            </View>
-          ))}
-          <Text style={{ borderTopWidth: 1, borderTopColor: '#33335F', paddingTop: 11, fontSize: 14, lineHeight: 14 * 1.45, color: '#8E87B5' }}>
-            Todos ven el mismo plan. Solo tu asesora puede editarlo.
-          </Text>
-        </NightCard>
-      ) : (
-        <NightCard style={{ gap: 8 }}>
-          <Eyebrow tone="amber">Plan vigente</Eyebrow>
-          <Text style={{ fontSize: 14.5, lineHeight: 14.5 * 1.4, color: '#FBF7F0' }}>Todavía no hay un plan. Si trabajas con una asesora de sueño, invítala aquí arriba y va a aparecer.</Text>
-        </NightCard>
-      )}
 
       {watchlist.length > 0 ? (
         <View style={{ gap: 9, borderRadius: 16, borderWidth: 1, borderColor: '#EFDCC4', backgroundColor: '#FFF9F0', paddingHorizontal: 15, paddingVertical: 14 }}>
@@ -348,37 +302,6 @@ export function CareScreen({ onOpenSettings, onEditMeds, onMedsChanged, onOpenTr
       >
         <View style={{ alignItems: 'center', paddingVertical: 30 }}>
           <Text style={{ fontFamily: theme.fontFamily.mono, fontSize: 27, letterSpacing: 4, color: '#16162B' }}>{inviteCode}</Text>
-        </View>
-      </SheetV2>
-
-      <SheetV2
-        open={joiningAdvisor}
-        onClose={() => setJoiningAdvisor(false)}
-        title="Vincula a tu asesora"
-        footer={
-          <PrimaryButton style={{ flex: 1 }} onPress={handleRedeemAdvisorCode} disabled={redeemingAdvisor || advisorCodeInput.trim().length < 6}>
-            Vincular
-          </PrimaryButton>
-        }
-      >
-        <View style={{ gap: 10 }}>
-          <Text style={{ fontSize: 14, lineHeight: 14 * 1.4, color: '#4A4459' }}>
-            Ingresa el código de 6 caracteres que te compartió tu asesora. Se suma a tu equipo con el acceso que ella eligió, sin tocar tus bebés ni tu historial.
-          </Text>
-          <TextInput
-            value={advisorCodeInput}
-            onChangeText={(t) => setAdvisorCodeInput(t.toUpperCase())}
-            placeholder="ABC123"
-            placeholderTextColor="#B9B2C9"
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={6}
-            style={{
-              fontFamily: theme.fontFamily.mono, fontSize: 22, letterSpacing: 4, textAlign: 'center',
-              color: '#16162B', borderWidth: 1, borderColor: '#DCD4C8', borderRadius: 13,
-              paddingVertical: 14, backgroundColor: 'white',
-            }}
-          />
         </View>
       </SheetV2>
     </ScreenBody>
